@@ -1,0 +1,7 @@
+{
+  "functions": {
+    "api/remove-background.mjs": {
+      "maxDuration": 60
+    }
+  }
+}

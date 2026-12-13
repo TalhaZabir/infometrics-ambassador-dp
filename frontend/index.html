@@ -28,7 +28,6 @@ input[type=range]{width:100%;accent-color:var(--gold)}
 <script>
 const $=i=>document.getElementById(i),c=$('c'),x=c.getContext('2d'),z=$('z');
 const API_BASE=(window.API_BASE_URL||'').replace(/\/+$/,'');
-if(API_BASE)fetch(API_BASE+'/health').catch(()=>{});
 const img=s=>{const i=new Image();i.onload=()=>draw();i.src=s;return i};
 let hx=0,original=null,cut=null,person=null,base=1,ox=0,oy=0,last=null,job=0;
 const below=img('./assets/below.png'),above=img('./assets/above.png'),ghost=img('./assets/ghost.png');
@@ -39,14 +38,14 @@ if(above&&above.complete)x.drawImage(above,0,0,1080,1080)}
 
 function canvas(w,h){const k=document.createElement('canvas');k.width=w;k.height=h;return k}
 async function removeBg(src,me){
-  let blob=await new Promise(r=>src.toBlob(r,'image/jpeg',0.92));
+  let blob=await new Promise(r=>src.toBlob(r,'image/jpeg',0.88));
   let name='photo.jpg';
   if(!blob){blob=await new Promise(r=>src.toBlob(r,'image/png'));name='photo.png'}
   if(!blob)throw new Error('encode_failed');
   const fd=new FormData();
   fd.append('image',blob,name);
   const slowTimer=setTimeout(()=>{
-    if(me===job)$('msg').textContent='Waking up the server and removing the background. Please wait...';
+    if(me===job)$('msg').textContent='Still removing the background. Almost done...';
   },6000);
   try{
     const res=await fetch(API_BASE+'/api/remove-background',{
