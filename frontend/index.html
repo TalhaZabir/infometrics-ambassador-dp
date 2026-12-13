@@ -1,0 +1,107 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><style>body{margin:0}[hidden]{display:none!important}</style><title>InfoMetrics ambassador DP</title>
+<style>
+:root{--bg:#3A040D;--fg:#fff;--gold:#FFC928;--ink:#630B12;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding-block:16px;padding-inline:16px;text-align:center}
+h1{font-size:20px;margin:0 0 12px}p{margin:10px 0;line-height:1.5}
+canvas,#out{display:block;width:100%;height:auto;border-radius:12px}
+canvas{touch-action:none;cursor:grab}
+.btn{display:block;box-sizing:border-box;width:100%;margin:10px 0;padding:15px;border:0;border-radius:30px;background:var(--gold);color:var(--ink);font:700 17px system-ui,sans-serif;cursor:pointer}
+.btn:focus-within,.btn:focus-visible{outline:3px solid #fff}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+input[type=range]{width:100%;accent-color:var(--gold)}
+</style>
+<style>.row{display:flex;gap:8px;justify-content:center;align-items:center;margin:10px 0}</style>
+<main>
+<h1>Make your campus ambassador DP</h1>
+<canvas id="c" width="1080" height="1080" aria-label="Preview of your profile picture"></canvas>
+<p id="msg" role="status">Upload your photo and it takes the grey figure's place.</p>
+<label class="btn">Upload my photo<input id="f" type="file" accept="image/*"></label>
+<div id="tools" hidden>
+<label class="row"><input id="rm" type="checkbox" checked> Remove my photo's background</label>
+<label for="z">Make me bigger or smaller</label><input id="z" type="range" min="0.4" max="2.5" step="0.01" value="1">
+<p>Drag the picture to move yourself into place.</p>
+<button class="btn" id="d">Save my DP</button></div>
+<div id="result" hidden><p>If it did not download, press and hold the picture below (on a computer, right-click it) and choose Save image.</p><img id="out" alt="Your finished profile picture"></div>
+</main>
+<script src="./config.js"></script>
+<script>
+const $=i=>document.getElementById(i),c=$('c'),x=c.getContext('2d'),z=$('z');
+const API_BASE=(window.API_BASE_URL||'').replace(/\/+$/,'');
+if(API_BASE)fetch(API_BASE+'/health').catch(()=>{});
+const img=s=>{const i=new Image();i.onload=()=>draw();i.src=s;return i};
+let hx=0,original=null,cut=null,person=null,base=1,ox=0,oy=0,last=null,job=0;
+const below=img('./assets/below.png'),above=img('./assets/above.png'),ghost=img('./assets/ghost.png');
+function draw(){x.clearRect(0,0,1080,1080);if(below&&below.complete)x.drawImage(below,0,0,1080,1080);
+if(person){const s=base*z.value;x.drawImage(person,540+ox-hx*s,200+oy,person.width*s,person.height*s)}
+else if(!original&&ghost&&ghost.complete)x.drawImage(ghost,160,180,760,920);
+if(above&&above.complete)x.drawImage(above,0,0,1080,1080)}
+
+function canvas(w,h){const k=document.createElement('canvas');k.width=w;k.height=h;return k}
+async function removeBg(src,me){
+  let blob=await new Promise(r=>src.toBlob(r,'image/jpeg',0.92));
+  let name='photo.jpg';
+  if(!blob){blob=await new Promise(r=>src.toBlob(r,'image/png'));name='photo.png'}
+  if(!blob)throw new Error('encode_failed');
+  const fd=new FormData();
+  fd.append('image',blob,name);
+  const slowTimer=setTimeout(()=>{
+    if(me===job)$('msg').textContent='Waking up the server and removing the background. Please wait...';
+  },6000);
+  try{
+    const res=await fetch(API_BASE+'/api/remove-background',{
+      method:'POST',
+      body:fd,
+      signal:AbortSignal.timeout(90000)
+    });
+    if(!res.ok)throw new Error('bg_failed_'+res.status);
+    const outBlob=await res.blob();
+    const url=URL.createObjectURL(outBlob);
+    try{
+      const outImg=await new Promise((ok,no)=>{
+        const im=new Image();
+        im.onload=()=>ok(im);
+        im.onerror=()=>no(new Error('decode_failed'));
+        im.src=url;
+      });
+      const k=canvas(outImg.naturalWidth||outImg.width,outImg.naturalHeight||outImg.height);
+      k.getContext('2d').drawImage(outImg,0,0);
+      return k;
+    }finally{
+      URL.revokeObjectURL(url);
+    }
+  }finally{
+    clearTimeout(slowTimer);
+  }
+}
+
+/* trim empty space, then size the person from the width of the head */
+function place(k){const w=k.width,h=k.height,a=k.getContext('2d').getImageData(0,0,w,h).data;let l=w,r=0,t=h,b=0;
+for(let y=0;y<h;y+=2)for(let i=0;i<w;i+=2)if(a[(y*w+i)*4+3]>40){if(i<l)l=i;if(i>r)r=i;if(y<t)t=y;if(y>b)b=y}
+if(r<=l||b<=t)return false;const bw=r-l+1,bh=b-t+1,n=canvas(bw,bh);n.getContext('2d').drawImage(k,l,t,bw,bh,0,0,bw,bh);
+const row=Math.min(bh-1,Math.round(Math.min(bh*.25,bw*.25))),q=n.getContext('2d').getImageData(0,row,bw,1).data;let head=0,sum=0;for(let i=3;i<q.length;i+=4)if(q[i]>128){head++;sum+=(i-3)/4}
+hx=head?sum/head:bw/2;
+base=Math.min(290/Math.max(head,bw*.3),960/bw);base=Math.max(base,720/bh);person=n;z.value=1;ox=oy=0;return true}
+function hasAlpha(k){const a=k.getContext('2d').getImageData(0,0,k.width,k.height).data;let n=0;for(let i=3;i<a.length;i+=4)if(a[i]<20)n++;return n>a.length/4*.05}
+function plain(){const n=canvas(original.width,original.height);n.getContext('2d').drawImage(original,0,0);person=n;
+base=Math.max(880/n.height,760/n.width);z.value=1;ox=oy=0;hx=n.width/2;draw()}
+async function apply(){const me=++job;$('result').hidden=true;
+if(hasAlpha(original)){place(original);$('msg').textContent='Your photo is in the frame.';draw();return}
+if(!$('rm').checked){plain();$('msg').textContent='Your photo is in the frame with its own background.';return}
+if(cut){place(cut);$('msg').textContent='Background removed.';draw();return}
+$('msg').textContent='Removing the background. This can take a few seconds.';$('d').disabled=true;
+try{const k=await removeBg(original,me);if(me!==job)return;if(!place(k))throw new Error('empty');cut=k;$('msg').textContent='Background removed.';draw()}
+catch(e){if(me!==job)return;plain();$('rm').checked=false;$('msg').textContent='The background could not be removed here. You can upload a photo with the background already removed.'}
+finally{if(me===job)$('d').disabled=false}}
+$('f').onchange=e=>{const file=e.target.files[0];if(!file)return;const i=new Image();
+i.onload=()=>{const s=Math.min(1,1600/Math.max(i.width,i.height));original=canvas(Math.round(i.width*s),Math.round(i.height*s));original.getContext('2d').drawImage(i,0,0,original.width,original.height);
+cut=null;person=null;draw();$('tools').hidden=false;$('rm').checked=true;$('d').disabled=false;apply()};
+i.onerror=()=>{$('msg').textContent='That file could not be opened. Please choose a JPG or PNG photo.'};i.src=URL.createObjectURL(file);e.target.value=''};
+$('rm').onchange=apply;
+z.oninput=()=>{$('result').hidden=true;draw()};
+c.onpointerdown=e=>{if(!person)return;last=[e.clientX,e.clientY];c.setPointerCapture(e.pointerId)};
+c.onpointerup=c.onpointercancel=()=>last=null;
+c.onpointermove=e=>{if(!last)return;const k=1080/c.clientWidth;ox+=(e.clientX-last[0])*k;oy+=(e.clientY-last[1])*k;last=[e.clientX,e.clientY];$('result').hidden=true;draw()};
+$('d').onclick=()=>{$('out').src=c.toDataURL('image/png');$('result').hidden=false;
+c.toBlob(b=>{try{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='InfoMetrics_ambassador_DP.png';a.click()}catch(e){}},'image/png')};
+</script>
